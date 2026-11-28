@@ -805,34 +805,38 @@ end
 local main = Instance.new("Frame")
 main.Name = "Main"
 main.Size = UDim2.fromOffset(570, 445)
-main.Position = UDim2.new(0.5, -285, 0.5, -222)
+main.AnchorPoint = Vector2.new(0.5, 0.5)
+main.Position = UDim2.fromScale(0.5, 0.5)
 main.BackgroundColor3 = palette.bg
 main.Active = true
-main.Draggable = true
 main.Parent = sg
 addCorner(main, 12)
 addStroke(main, palette.accent)
 
+local mainScale = Instance.new("UIScale")
+mainScale.Parent = main
+
 local pill = Instance.new("TextButton")
 pill.Name = "MinPill"
-pill.Size = UDim2.fromOffset(160, 34)
-pill.Position = UDim2.new(0, 20, 0, 20)
+pill.Size = UDim2.fromOffset(128, 34)
+pill.Position = UDim2.new(0, 14, 0, 110)
 pill.BackgroundColor3 = palette.panel
-pill.TextColor3 = palette.accent
+pill.TextColor3 = palette.text
 pill.Font = Enum.Font.GothamBold
-pill.TextSize = 13
-pill.Text = "Rhythm V3 Bot [+]"
-pill.Visible = false
+pill.TextSize = 12
+pill.Text = "Hide UI [-]"
+pill.Visible = true
 pill.Active = true
-pill.Draggable = true
+pill.AutoButtonColor = true
 pill.Parent = sg
 addCorner(pill, 10)
-addStroke(pill, palette.accent)
+local pillStroke = addStroke(pill, palette.stroke)
 
 local topBar = Instance.new("Frame")
 topBar.Size = UDim2.new(1, 0, 0, 38)
 topBar.BackgroundColor3 = palette.panel
 topBar.BorderSizePixel = 0
+topBar.Active = true
 topBar.Parent = main
 addCorner(topBar, 12)
 
@@ -844,7 +848,7 @@ topCover.BorderSizePixel = 0
 topCover.Parent = topBar
 
 local titleLbl = Instance.new("TextLabel")
-titleLbl.Size = UDim2.new(1, -90, 1, 0)
+titleLbl.Size = UDim2.new(1, -100, 1, 0)
 titleLbl.Position = UDim2.fromOffset(14, 0)
 titleLbl.BackgroundTransparency = 1
 titleLbl.Font = Enum.Font.GothamBold
@@ -855,19 +859,19 @@ titleLbl.Text = "RHYTHM V3 BOT  |  LEGIT EDITION"
 titleLbl.Parent = topBar
 
 local minBtn = Instance.new("TextButton")
-minBtn.Size = UDim2.fromOffset(26, 24)
-minBtn.Position = UDim2.new(1, -64, 0.5, -12)
+minBtn.Size = UDim2.fromOffset(34, 26)
+minBtn.Position = UDim2.new(1, -72, 0.5, -13)
 minBtn.BackgroundColor3 = palette.card
 minBtn.TextColor3 = palette.text
 minBtn.Font = Enum.Font.GothamBold
-minBtn.TextSize = 14
+minBtn.TextSize = 15
 minBtn.Text = "-"
 minBtn.Parent = topBar
 addCorner(minBtn, 6)
 
 local closeBtn = Instance.new("TextButton")
-closeBtn.Size = UDim2.fromOffset(26, 24)
-closeBtn.Position = UDim2.new(1, -32, 0.5, -12)
+closeBtn.Size = UDim2.fromOffset(30, 26)
+closeBtn.Position = UDim2.new(1, -34, 0.5, -13)
 closeBtn.BackgroundColor3 = palette.warn
 closeBtn.TextColor3 = palette.text
 closeBtn.Font = Enum.Font.GothamBold
@@ -1858,13 +1862,88 @@ runIsolated(function()
 	end
 end)
 
-minBtn.Activated:Connect(function()
-	main.Visible = false
+local function setUiVisible(visible)
+	main.Visible = visible
 	pill.Visible = true
+	if visible then
+		pill.Text = "Hide UI [-]"
+		pill.TextColor3 = palette.text
+		pillStroke.Color = palette.stroke
+	else
+		pill.Text = "Open UI [+]"
+		pill.TextColor3 = palette.accent
+		pillStroke.Color = palette.accent
+	end
+end
+hub.setUiVisible = setUiVisible
+
+local function updateMainScale()
+	local abs = sg.AbsoluteSize
+	if abs.X > 0 and abs.Y > 0 then
+		mainScale.Scale = math.clamp(math.min(1, (abs.X - 24) / 570, (abs.Y - 24) / 445), 0.55, 1)
+	end
+end
+updateMainScale()
+trackConn(sg:GetPropertyChangedSignal("AbsoluteSize"):Connect(updateMainScale))
+
+local function bindDragToggle(handle, target, onClick)
+	local dragging = false
+	local moved = false
+	local dragInput = nil
+	local dragType = nil
+	local startPos = nil
+	local targetStart = nil
+
+	trackConn(handle.InputBegan:Connect(function(inp)
+		if inp.UserInputType == Enum.UserInputType.MouseButton1 or inp.UserInputType == Enum.UserInputType.Touch then
+			dragging = true
+			moved = false
+			dragInput = inp
+			dragType = inp.UserInputType
+			startPos = inp.Position
+			targetStart = target.Position
+		end
+	end))
+
+	trackConn(UIS.InputChanged:Connect(function(inp)
+		if not dragging then
+			return
+		end
+		local isSame = (inp == dragInput) or (dragType == Enum.UserInputType.MouseButton1 and inp.UserInputType == Enum.UserInputType.MouseMovement)
+		if not isSame then
+			return
+		end
+		local delta = inp.Position - startPos
+		if delta.Magnitude >= 8 then
+			moved = true
+		end
+		target.Position = UDim2.new(targetStart.X.Scale, targetStart.X.Offset + delta.X, targetStart.Y.Scale, targetStart.Y.Offset + delta.Y)
+	end))
+
+	trackConn(UIS.InputEnded:Connect(function(inp)
+		if not dragging then
+			return
+		end
+		local isEnd = (inp == dragInput) or (dragType == Enum.UserInputType.MouseButton1 and inp.UserInputType == Enum.UserInputType.MouseButton1)
+		if not isEnd then
+			return
+		end
+		local wasClick = not moved
+		dragging = false
+		dragInput = nil
+		if wasClick and onClick then
+			onClick()
+		end
+	end))
+end
+
+bindDragToggle(topBar, main, nil)
+bindDragToggle(pill, pill, function()
+	setUiVisible(not main.Visible)
 end)
-pill.Activated:Connect(function()
-	pill.Visible = false
-	main.Visible = true
+
+minBtn.Activated:Connect(function()
+	setUiVisible(false)
 end)
 closeBtn.Activated:Connect(function()
 	hub.Cleanup()
@@ -1929,13 +2008,7 @@ trackConn(UIS.InputBegan:Connect(function(inp, gpe)
 		return
 	end
 	if inp.KeyCode == getToggleKeyCode() then
-		if main.Visible then
-			main.Visible = false
-			pill.Visible = true
-		else
-			pill.Visible = false
-			main.Visible = true
-		end
+		setUiVisible(not main.Visible)
 	end
 end))
 
